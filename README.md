@@ -52,7 +52,7 @@ This project is intentionally being used as a practical backend and operations l
 - Daily scheduled execution
 - Market data collection from multiple external sources
 - Rule-based interpretation for investor-facing summaries
-- Optional AI commentary with a pluggable LLM provider (Gemini or OpenAI)
+- Optional AI commentary with a pluggable LLM provider (Gemini or OpenAI), sent only when it passes an output gate (schema check + numbers must match the source data)
 - Slack delivery with duplicate payload prevention
 - Execution history stored in PostgreSQL
 - Internal monitoring endpoint for external health aggregation

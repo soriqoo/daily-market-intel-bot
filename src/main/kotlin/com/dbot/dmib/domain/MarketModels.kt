@@ -3,7 +3,13 @@ package com.dbot.dmib.domain
 import java.math.BigDecimal
 import java.time.LocalDate
 
-enum class MetricType { INDEX, FX, YIELD }
+/** 브리프가 다루는 지표. label 은 Slack·AI 프롬프트에 쓰는 표기. */
+enum class MetricKey(val label: String) {
+    SP500("S&P 500"),
+    NASDAQ("Nasdaq"),
+    USDKRW("USDKRW"),
+    US10Y("US 10Y")
+}
 
 /** 소스가 알려 준 관측일(종가일·갱신일)과 값. 실행일이 아니다. */
 data class Observation(
@@ -13,8 +19,7 @@ data class Observation(
 
 /** asOf 는 실행일이 아니라 소스의 관측일이다(주말·휴장일에는 실행일보다 과거). */
 data class Metric(
-    val name: String,
-    val type: MetricType,
+    val key: MetricKey,
     val asOf: LocalDate,
     val value: BigDecimal,
     val prevValue: BigDecimal? = null
@@ -25,4 +30,4 @@ data class Metric(
     }
 }
 
-
+fun List<Metric>.of(key: MetricKey): Metric? = firstOrNull { it.key == key }

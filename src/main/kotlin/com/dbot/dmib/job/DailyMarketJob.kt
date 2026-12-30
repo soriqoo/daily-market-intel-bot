@@ -34,7 +34,7 @@ class DailyMarketJob(
 
         reportService.buildReport(runDate)
             .flatMap { rr ->
-                val hash = sha256(rr.slackText)
+                val hash = sha256(rr.baseText)
 
                 val prevHash = runStore.findSentHash(runDate)
                 if (prevHash != null && prevHash == hash) {

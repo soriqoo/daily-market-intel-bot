@@ -25,7 +25,11 @@ class GeminiClient(
                         "parts" to listOf(mapOf("text" to prompt))
                     )
                 ),
-                "generationConfig" to mapOf("temperature" to 0.2)
+                "generationConfig" to mapOf(
+                    "temperature" to 0.2,
+                    // 코드펜스·설명 문장 없이 JSON 만 내도록 강제한다(형식 검증은 AiCommentary 게이트가 한 번 더 한다).
+                    "responseMimeType" to "application/json"
+                )
             ),
             extractText = { root ->
                 root["candidates"]?.get(0)?.get("content")?.get("parts")?.get(0)?.get("text")?.textValue()
