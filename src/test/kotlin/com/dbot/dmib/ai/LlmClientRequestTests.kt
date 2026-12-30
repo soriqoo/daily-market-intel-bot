@@ -65,6 +65,7 @@ class LlmClientRequestTests {
         assertNull(req.query)
         assertEquals("secret-key", req.headers["x-goog-api-key"])
         assertEquals("prompt", om.readTree(req.body)["contents"][0]["parts"][0]["text"].asText())
+        assertEquals("application/json", om.readTree(req.body)["generationConfig"]["responseMimeType"].asText())
     }
 
     @Test

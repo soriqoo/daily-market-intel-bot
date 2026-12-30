@@ -1,6 +1,8 @@
 package com.dbot.dmib.job
 
 import com.dbot.dmib.domain.Metric
+import com.dbot.dmib.domain.MetricKey
+import com.dbot.dmib.domain.of
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -15,11 +17,6 @@ import java.time.format.DateTimeFormatter
  * - 환율: 직전 값이 없어 수준 기준을 유지한다.
  */
 
-internal const val SP500 = "S&P 500"
-internal const val NASDAQ = "Nasdaq"
-internal const val USDKRW = "USDKRW"
-internal const val US10Y = "US 10Y"
-
 private val INDEX_MOVE = BigDecimal("1.00")
 private val YIELD_MOVE_BP = BigDecimal("10")
 private val FX_HIGH = BigDecimal("1400")
@@ -30,6 +27,19 @@ internal fun LocalDate.mmdd(): String = format(MMDD)
 
 /** 10년물 하루 변화(bp). 금리 단위가 %라서 1%p = 100bp. */
 internal fun Metric.changeBp(): BigDecimal? = change?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)
+
+/*
+ * 숫자 표기는 여기 한 곳에서 정한다. Slack 본문, AI 프롬프트, AI 출력 검증(허용 숫자 목록)이
+ * 모두 같은 표기를 쓰므로, AI 가 원본과 다른 숫자를 쓰면 검증에서 걸린다.
+ */
+internal fun Metric.valueText(): String =
+    value.setScale(if (key == MetricKey.USDKRW) 0 else 2, RoundingMode.HALF_UP).toPlainString()
+
+internal fun Metric.deltaText(): String? = change?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()
+
+internal fun Metric.pctText(): String? = changePct?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()
+
+internal fun Metric.bpText(): String? = if (key == MetricKey.US10Y) changeBp()?.let(::signed) else null
 
 private fun signed(v: BigDecimal): String = if (v.signum() > 0) "+${v.toPlainString()}" else v.toPlainString()
 
@@ -45,26 +55,19 @@ private fun directionSymbol(pct: BigDecimal): String =
  * 각 숫자에는 소스 관측일을 붙여, 주말·휴장일에 지난 데이터가 오늘 것처럼 보이지 않게 한다.
  */
 internal fun formatSlack(runDate: LocalDate, metrics: List<Metric>, errors: List<String>): String {
-    val sp = metrics.find { it.name == SP500 }
-    val nq = metrics.find { it.name == NASDAQ }
-    val fx = metrics.find { it.name == USDKRW }
-    val y10 = metrics.find { it.name == US10Y }
+    val sp = metrics.of(MetricKey.SP500)
+    val nq = metrics.of(MetricKey.NASDAQ)
+    val fx = metrics.of(MetricKey.USDKRW)
+    val y10 = metrics.of(MetricKey.US10Y)
 
-    fun pct(m: Metric?): String =
-        m?.changePct?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()?.let { "$it%" } ?: "-"
-
-    fun delta(m: Metric?): String =
-        m?.change?.setScale(2, RoundingMode.HALF_UP)?.toPlainString() ?: "-"
-
-    fun num0(v: BigDecimal): String = v.setScale(0, RoundingMode.HALF_UP).toPlainString()
-    fun num2(v: BigDecimal): String = v.setScale(2, RoundingMode.HALF_UP).toPlainString()
+    fun pct(m: Metric): String = m.pctText()?.let { "$it%" } ?: "-"
 
     val usCloseDate = (sp ?: nq)?.asOf
     val headlineParts = buildList {
         sp?.changePct?.let { add("S&P ${directionSymbol(it)} ${pct(sp)}") }
         nq?.changePct?.let { add("Nasdaq ${directionSymbol(it)} ${pct(nq)}") }
-        fx?.let { add("환율 ${num0(it.value)}원") }
-        y10?.let { add("10Y ${num2(it.value)}%") }
+        fx?.let { add("환율 ${it.valueText()}원") }
+        y10?.let { add("10Y ${it.valueText()}%") }
     }
     val headline = if (headlineParts.isEmpty()) {
         "데이터 수집 중"
@@ -72,20 +75,17 @@ internal fun formatSlack(runDate: LocalDate, metrics: List<Metric>, errors: List
         usCloseDate?.let { "${it.mmdd()} 종가 · " }.orEmpty() + headlineParts.joinToString(" | ")
     }
 
-    fun indexLine(label: String, m: Metric?): String =
-        m?.let { "• $label: ${num2(it.value)} pt (Δ ${delta(it)} / ${pct(it)}) · ${it.asOf.mmdd()}" } ?: "• $label: N/A"
+    fun line(key: MetricKey, m: Metric?, body: (Metric) -> String): String =
+        m?.let { "• ${key.label}: ${body(it)}" } ?: "• ${key.label}: N/A"
 
-    val metricLines = buildList {
-        add(indexLine("S&P 500", sp))
-        add(indexLine("Nasdaq", nq))
-        add(fx?.let { "• USDKRW: ${num0(it.value)} 원/달러 · ${it.asOf.mmdd()} 갱신" } ?: "• USDKRW: N/A")
-        add(
-            y10?.let { m ->
-                val bp = m.changeBp()?.let { " (Δ ${signed(it)}bp)" }.orEmpty()
-                "• US 10Y: ${num2(m.value)} %$bp · ${m.asOf.mmdd()}"
-            } ?: "• US 10Y: N/A"
-        )
-    }
+    fun indexBody(m: Metric) = "${m.valueText()} pt (Δ ${m.deltaText() ?: "-"} / ${pct(m)}) · ${m.asOf.mmdd()}"
+
+    val metricLines = listOf(
+        line(MetricKey.SP500, sp, ::indexBody),
+        line(MetricKey.NASDAQ, nq, ::indexBody),
+        line(MetricKey.USDKRW, fx) { "${it.valueText()} 원/달러 · ${it.asOf.mmdd()} 갱신" },
+        line(MetricKey.US10Y, y10) { m -> "${m.valueText()} %${m.bpText()?.let { " (Δ ${it}bp)" }.orEmpty()} · ${m.asOf.mmdd()}" }
+    )
 
     val interpretationLines = buildInterpretations(sp, nq, fx, y10)
         .ifEmpty { listOf("특이 신호 없음") }

@@ -1,7 +1,7 @@
 package com.dbot.dmib.job
 
 import com.dbot.dmib.domain.Metric
-import com.dbot.dmib.domain.MetricType
+import com.dbot.dmib.domain.MetricKey
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -13,13 +13,13 @@ class BriefFormatTests {
     private val dec26 = LocalDate.of(2026, 12, 26)
 
     private fun y10(prev: String, value: String) =
-        Metric(US10Y, MetricType.YIELD, dec26, BigDecimal(value), BigDecimal(prev))
+        Metric(MetricKey.US10Y, dec26, BigDecimal(value), BigDecimal(prev))
 
     // 2026-12-27(일) 실제 브리프 수치: 미국 12/26 종가가 이틀 연속 그대로 나갔던 사례
     private val weekendMetrics = listOf(
-        Metric(SP500, MetricType.INDEX, dec26, BigDecimal("7378.44"), BigDecimal("7318.07")),
-        Metric(NASDAQ, MetricType.INDEX, dec26, BigDecimal("25187.15"), BigDecimal("25028.96")),
-        Metric(USDKRW, MetricType.FX, LocalDate.of(2026, 12, 29), BigDecimal("1335"), null),
+        Metric(MetricKey.SP500, dec26, BigDecimal("7378.44"), BigDecimal("7318.07")),
+        Metric(MetricKey.NASDAQ, dec26, BigDecimal("25187.15"), BigDecimal("25028.96")),
+        Metric(MetricKey.USDKRW, LocalDate.of(2026, 12, 29), BigDecimal("1335"), null),
         y10(prev = "5.01", value = "5.02")
     )
 
