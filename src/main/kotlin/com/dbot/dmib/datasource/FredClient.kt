@@ -1,21 +1,21 @@
 package com.dbot.dmib.datasource
 
+import com.dbot.dmib.domain.Observation
 import org.springframework.http.HttpHeaders
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.WebClientRequestException
 import reactor.core.publisher.Mono
 import reactor.util.retry.Retry
-import java.math.BigDecimal
 import java.time.Duration
 import java.time.LocalDate
 
 class FredClient(private val webClient: WebClient) {
 
     /**
-     * FRED graph CSV에서 최신값과 직전 유효값을 가져온다.
+     * FRED graph CSV에서 최신 관측값과 직전 유효 관측값을 관측일과 함께 가져온다.
      * 일부 장기 시계열은 전체 CSV 응답이 느려 최근 2년 범위만 조회한다.
      */
-    fun fetchLatestAndPrev(seriesId: String): Mono<Pair<BigDecimal, BigDecimal?>> {
+    fun fetchLatestAndPrev(seriesId: String): Mono<Pair<Observation, Observation>> {
         val url = fredGraphUrl(seriesId)
 
         return webClient.get()
@@ -28,34 +28,7 @@ class FredClient(private val webClient: WebClient) {
                     if (status !in 200..299) {
                         error("FRED status=$status for $seriesId")
                     }
-
-                    val csv = body.trim()
-                    val okHeader = csv.startsWith("observation_date,") ||
-                        csv.startsWith("DATE,") ||
-                        csv.startsWith("Date,")
-
-                    if (!okHeader) {
-                        val snippet = csv.take(200).replace("\n", "\\n")
-                        error("FRED non-CSV for $seriesId, snippet=$snippet")
-                    }
-
-                    val rows = csv.lines()
-                        .drop(1)
-                        .mapNotNull { line ->
-                            val p = line.split(",")
-                            if (p.size < 2) null else p[0] to p[1]
-                        }
-                        .filter { (_, v) -> v.isNotBlank() && v != "." }
-
-                    if (rows.size < 2) {
-                        val snippet = csv.take(200).replace("\n", "\\n")
-                        error("FRED CSV too short for $seriesId, snippet=$snippet")
-                    }
-
-                    val last = rows.last().second.toBigDecimal()
-                    val prev: BigDecimal? = rows[rows.size - 2].second.toBigDecimal()
-
-                    Pair(last, prev)
+                    parseLatestTwo(seriesId, body)
                 }
             }
             .retryWhen(
@@ -63,6 +36,34 @@ class FredClient(private val webClient: WebClient) {
                     .maxBackoff(Duration.ofSeconds(3))
                     .filter { it is WebClientRequestException }
             )
+    }
+
+    internal fun parseLatestTwo(seriesId: String, body: String): Pair<Observation, Observation> {
+        val csv = body.trim()
+        val okHeader = csv.startsWith("observation_date,") ||
+            csv.startsWith("DATE,") ||
+            csv.startsWith("Date,")
+
+        if (!okHeader) {
+            val snippet = csv.take(200).replace("\n", "\\n")
+            error("FRED non-CSV for $seriesId, snippet=$snippet")
+        }
+
+        // 휴장일은 값이 비어 있거나 "." 이므로 건너뛴다. 그래서 직전 값은 "직전 거래일" 값이다.
+        val rows = csv.lines()
+            .drop(1)
+            .mapNotNull { line ->
+                val p = line.trim().split(",")
+                if (p.size < 2 || p[1].isBlank() || p[1] == ".") null
+                else Observation(LocalDate.parse(p[0]), p[1].toBigDecimal())
+            }
+
+        if (rows.size < 2) {
+            val snippet = csv.take(200).replace("\n", "\\n")
+            error("FRED CSV too short for $seriesId, snippet=$snippet")
+        }
+
+        return rows.last() to rows[rows.size - 2]
     }
 
     internal fun fredGraphUrl(seriesId: String, today: LocalDate = LocalDate.now()): String {

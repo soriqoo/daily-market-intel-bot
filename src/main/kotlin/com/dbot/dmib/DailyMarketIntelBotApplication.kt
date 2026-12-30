@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.web.reactive.function.client.WebClient
+import java.time.ZoneId
 
 @EnableScheduling
 @EnableConfigurationProperties(AppProperties::class)
@@ -25,7 +26,7 @@ class DailyMarketIntelBotApplication {
 
 	// === Data sources ===
 	@Bean
-	fun fxClient(wc: WebClient) = FxClient(wc)
+	fun fxClient(wc: WebClient, props: AppProperties) = FxClient(wc, ZoneId.of(props.timezone))
 
 	@Bean
 	fun fredClient(wc: WebClient) = FredClient(wc)

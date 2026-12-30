@@ -32,33 +32,10 @@ class MarketReportService(
     )
 
     fun buildReport(runDate: LocalDate): Mono<ReportResult> {
-        val sp500 = fred.fetchLatestAndPrev("SP500")
-            .map { (latest, prev) -> Metric("S&P 500", MetricType.INDEX, runDate, latest, prev) }
-            .map { MetricResult(it, null) }
-            .onErrorResume { e ->
-                Mono.just(MetricResult(null, formatFetchError("S&P500", e)))
-            }
-
-        val nasdaq = fred.fetchLatestAndPrev("NASDAQCOM")
-            .map { (latest, prev) -> Metric("Nasdaq", MetricType.INDEX, runDate, latest, prev) }
-            .map { MetricResult(it, null) }
-            .onErrorResume { e ->
-                Mono.just(MetricResult(null, formatFetchError("Nasdaq", e)))
-            }
-
-        val usdkrw = fx.fetchUsdKrw()
-            .map { latest -> Metric("USDKRW", MetricType.FX, runDate, latest, null) }
-            .map { MetricResult(it, null) }
-            .onErrorResume { e ->
-                Mono.just(MetricResult(null, formatFetchError("USDKRW", e)))
-            }
-
-        val y10 = fred.fetchLatestAndPrev("DGS10")
-            .map { (latest, prev) -> Metric("US 10Y", MetricType.YIELD, runDate, latest, prev) }
-            .map { MetricResult(it, null) }
-            .onErrorResume { e ->
-                Mono.just(MetricResult(null, formatFetchError("US10Y", e)))
-            }
+        val sp500 = fredMetric("SP500", SP500, MetricType.INDEX, "S&P500")
+        val nasdaq = fredMetric("NASDAQCOM", NASDAQ, MetricType.INDEX, "Nasdaq")
+        val y10 = fredMetric("DGS10", US10Y, MetricType.YIELD, "US10Y")
+        val usdkrw = collect("USDKRW", fx.fetchUsdKrw().map { Metric(USDKRW, MetricType.FX, it.date, it.value, null) })
 
         return Mono.zip(sp500, nasdaq, usdkrw, y10)
             .flatMap { tuple ->
@@ -91,166 +68,19 @@ class MarketReportService(
             }
     }
 
-    /**
-     * Slack 메시지를 한국 개인 투자자가 빠르게 훑어볼 수 있는 형태로 정리한다.
-     * 숫자는 그대로 보여주되 해석과 액션은 짧고 보수적으로 제시한다.
-     */
-    private fun formatSlack(runDate: LocalDate, metrics: List<Metric>, errors: List<String>): String {
-        val sp = metrics.find { it.name == "S&P 500" }
-        val nq = metrics.find { it.name == "Nasdaq" }
-        val fx = metrics.find { it.name == "USDKRW" }
-        val y10 = metrics.find { it.name.contains("US 10Y") }
+    private fun fredMetric(seriesId: String, name: String, type: MetricType, label: String): Mono<MetricResult> =
+        collect(label, fred.fetchLatestAndPrev(seriesId).map { (latest, prev) -> Metric(name, type, latest.date, latest.value, prev.value) })
 
-        fun pct(m: Metric?): String =
-            m?.changePct?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()?.let { "$it%" } ?: "-"
-
-        fun delta(m: Metric?): String =
-            m?.change?.setScale(2, RoundingMode.HALF_UP)?.toPlainString() ?: "-"
-
-        fun num0(v: BigDecimal?): String =
-            v?.setScale(0, RoundingMode.HALF_UP)?.toPlainString() ?: "-"
-
-        fun num2(v: BigDecimal?): String =
-            v?.setScale(2, RoundingMode.HALF_UP)?.toPlainString() ?: "-"
-
-        val headline = buildList {
-            sp?.changePct?.let { add("S&P ${directionSymbol(it)} ${pct(sp)}") }
-            nq?.changePct?.let { add("Nasdaq ${directionSymbol(it)} ${pct(nq)}") }
-            fx?.value?.let { add("환율 ${num0(it)}원") }
-            y10?.value?.let { add("10Y ${num2(it)}%") }
-        }.takeIf { it.isNotEmpty() }?.joinToString(" | ") ?: "데이터 수집 중"
-
-        val metricLines = buildList {
-            sp?.let { add("• S&P 500: ${num2(it.value)} pt (Δ ${delta(it)} / ${pct(it)})") } ?: add("• S&P 500: N/A")
-            nq?.let { add("• Nasdaq: ${num2(it.value)} pt (Δ ${delta(it)} / ${pct(it)})") } ?: add("• Nasdaq: N/A")
-            fx?.let { add("• USDKRW: ${num0(it.value)} 원/달러") } ?: add("• USDKRW: N/A")
-            y10?.let { add("• US 10Y: ${num2(it.value)} %") } ?: add("• US 10Y: N/A")
-        }
-
-        val interpretationLines = buildInterpretations(sp, nq, fx, y10)
-            .ifEmpty { listOf("특이 신호 없음") }
-            .map { "• $it" }
-
-        val actionLines = buildActions(sp, nq, fx, y10)
-            .ifEmpty { listOf("추가 점검 항목 없음") }
-            .map { "• $it" }
-
-        val errorLines = if (errors.isEmpty()) {
-            listOf("• none")
-        } else {
-            errors.map { "• $it" }
-        }
-
-        return buildList {
-            add(":bar_chart: *DMIB Morning Brief* ($runDate)")
-            add("")
-            add("*Headline*")
-            add(headline)
-            add("")
-            add(":pushpin: *Metrics*")
-            addAll(metricLines)
-            add("")
-            add(":compass: *Interpretation*")
-            addAll(interpretationLines)
-            add("")
-            add(":dart: *Action Items*")
-            addAll(actionLines)
-            add("")
-            add(if (errors.isEmpty()) ":white_check_mark: *Fetch Errors*" else ":warning: *Fetch Errors*")
-            addAll(errorLines)
-        }.joinToString("\n")
-    }
-
-    private fun directionSymbol(pct: BigDecimal): String =
-        when {
-            pct > BigDecimal.ZERO -> "▲"
-            pct < BigDecimal.ZERO -> "▼"
-            else -> "="
-        }
-
-    private fun buildInterpretations(
-        sp: Metric?,
-        nq: Metric?,
-        fx: Metric?,
-        y10: Metric?
-    ): List<String> {
-        val out = mutableListOf<String>()
-
-        sp?.changePct?.let { p ->
-            if (p <= BigDecimal("-1.00")) {
-                out.add("미국 대형주 지수가 약세라면 오늘 장 초반 변동성 확대에 대비하는 편이 좋습니다.")
-            }
-            if (p >= BigDecimal("1.00")) {
-                out.add("미국 대형주 지수가 강세여서 위험자산 선호 분위기가 이어질 수 있습니다.")
-            }
-        }
-
-        nq?.changePct?.let { p ->
-            if (p <= BigDecimal("-1.00")) {
-                out.add("나스닥 약세가 크면 성장주와 고밸류 종목의 변동성을 더 주의해서 볼 필요가 있습니다.")
-            }
-            if (p >= BigDecimal("1.00")) {
-                out.add("나스닥 강세는 기술주 심리 개선 신호로 해석할 수 있습니다.")
-            }
-        }
-
-        y10?.value?.let { v ->
-            if (v >= BigDecimal("4.00")) {
-                out.add("미국 10년물 금리가 4% 이상이면 성장주 밸류에이션 부담이 커질 수 있습니다.")
-            }
-            if (v <= BigDecimal("3.50")) {
-                out.add("미국 10년물 금리가 낮은 구간이면 성장주에 우호적인 환경으로 볼 수 있습니다.")
-            }
-        }
-
-        fx?.value?.let { v ->
-            if (v >= BigDecimal("1400")) {
-                out.add("원달러 환율이 1400원 이상이면 환차손과 변동성 관리가 더 중요해집니다.")
-            }
-            if (v <= BigDecimal("1300")) {
-                out.add("원달러 환율이 1300원 아래면 환 부담이 완화된 구간으로 볼 수 있습니다.")
-            }
-        }
-
-        return out.distinct().take(4)
-    }
-
-    private fun buildActions(
-        sp: Metric?,
-        nq: Metric?,
-        fx: Metric?,
-        y10: Metric?
-    ): List<String> {
-        val out = mutableListOf<String>()
-
-        val bigMove = listOfNotNull(sp?.changePct?.abs(), nq?.changePct?.abs())
-            .any { it >= BigDecimal("1.00") }
-        if (bigMove) {
-            out.add("보유 종목과 ETF의 변동성, 손절 기준, 분할매수 기준을 다시 확인합니다.")
-        }
-
-        fx?.value?.let { v ->
-            if (v >= BigDecimal("1400")) {
-                out.add("환율이 높으면 달러 매수와 환전은 분할 접근이 유리한지 점검합니다.")
-            }
-        }
-
-        y10?.value?.let { v ->
-            if (v >= BigDecimal("4.00")) {
-                out.add("금리 부담 구간에서는 성장주 비중과 현금 비중을 함께 점검합니다.")
-            }
-        }
-
-        out.add("오늘 예정된 경제지표와 주요 이벤트를 확인하고 매매 근거를 짧게 기록합니다.")
-
-        return out.distinct().take(4)
-    }
+    /** 지표 하나의 실패는 에러 문구로 바꿔 나머지 지표 전송을 막지 않는다(부분 실패 허용). */
+    private fun collect(label: String, source: Mono<Metric>): Mono<MetricResult> =
+        source.map { MetricResult(it, null) }
+            .onErrorResume { e -> Mono.just(MetricResult(null, formatFetchError(label, e))) }
 
     private fun shouldCallAi(metrics: List<Metric>): Boolean {
-        val sp = metrics.find { it.name == "S&P 500" }
-        val nq = metrics.find { it.name == "Nasdaq" }
-        val fx = metrics.find { it.name == "USDKRW" }
-        val y10 = metrics.find { it.name.contains("US 10Y") }
+        val sp = metrics.find { it.name == SP500 }
+        val nq = metrics.find { it.name == NASDAQ }
+        val fx = metrics.find { it.name == USDKRW }
+        val y10 = metrics.find { it.name == US10Y }
 
         val bigMove = listOfNotNull(sp?.changePct?.abs(), nq?.changePct?.abs())
             .any { it >= BigDecimal("1.20") }
@@ -264,7 +94,7 @@ class MarketReportService(
         val lines = metrics.joinToString("\n") { m ->
             val pct = m.changePct?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()?.let { "$it%" } ?: "N/A"
             val change = m.change?.setScale(2, RoundingMode.HALF_UP)?.toPlainString() ?: "N/A"
-            "${m.name}: value=${m.value}, change=$change, changePct=$pct"
+            "${m.name} (asOf=${m.asOf}): value=${m.value}, change=$change, changePct=$pct"
         }
 
         return """
@@ -280,11 +110,12 @@ class MarketReportService(
         }
 
         시장 데이터
-        Date: $runDate
+        브리핑 날짜: $runDate (각 지표의 asOf 는 실제 관측일이며 브리핑 날짜보다 과거일 수 있다)
         $lines
 
         규칙:
         - 숫자 해석은 간결하고 과장 없이 작성한다.
+        - asOf 가 브리핑 날짜보다 과거면 "오늘"이 아니라 해당 관측일의 움직임으로 서술한다.
         - 투자 수익을 보장하는 표현은 금지한다.
         - 초보 투자자도 이해할 수 있는 쉬운 한국어로 작성한다.
         """.trimIndent()
@@ -323,8 +154,6 @@ class MarketReportService(
             addAll(bullets(actions, "행동 제안 없음"))
         }.joinToString("\n")
     }
-
-    private fun BigDecimal.abs(): BigDecimal = this.abs()
 }
 
 internal fun formatFetchError(source: String, error: Throwable): String {
