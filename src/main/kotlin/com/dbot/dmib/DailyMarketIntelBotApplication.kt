@@ -1,11 +1,10 @@
 package com.dbot.dmib
 
+import com.dbot.dmib.ai.LlmClient
+import com.dbot.dmib.ai.createLlmClient
 import com.dbot.dmib.config.AppProperties
 import com.dbot.dmib.datasource.FredClient
 import com.dbot.dmib.datasource.FxClient
-import com.dbot.dmib.datasource.StooqClient
-import com.dbot.dmib.llm.OpenAiClient
-import com.dbot.dmib.notify.GmailNotifier
 import com.dbot.dmib.notify.SlackNotifier
 import com.dbot.dmib.store.MonitorAlertStore
 import com.dbot.dmib.store.RunStore
@@ -16,7 +15,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
 import org.springframework.jdbc.core.JdbcTemplate
-import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.web.reactive.function.client.WebClient
 
@@ -27,22 +25,15 @@ class DailyMarketIntelBotApplication {
 
 	// === Data sources ===
 	@Bean
-	fun stooqClient(wc: WebClient) = StooqClient(wc)
-
-	@Bean
 	fun fxClient(wc: WebClient) = FxClient(wc)
 
 	@Bean
 	fun fredClient(wc: WebClient) = FredClient(wc)
 
-	// === OpenAI (conditional) ===
+	// === LLM (app.ai.enabled / app.ai.provider 로 결정, 꺼지면 null) ===
 	@Bean
-	@ConditionalOnProperty(prefix = "app.openai", name = ["enabled"], havingValue = "true")
-	fun openAiClient(
-		wc: WebClient,
-		@Value("\${app.openai.apiKey}") apiKey: String,
-		@Value("\${app.openai.model}") model: String
-	) = OpenAiClient(wc, apiKey, model)
+	fun llmClient(wc: WebClient, props: AppProperties): LlmClient? =
+		createLlmClient(wc, props.ai)
 
 	// === Slack (conditional) ===
 	@Bean
@@ -51,12 +42,6 @@ class DailyMarketIntelBotApplication {
 		wc: WebClient,
 		@Value("\${app.slack.webhookUrl}") url: String
 	) = SlackNotifier(wc, url)
-
-	// === Mail (conditional) ===
-	@Bean
-	@ConditionalOnProperty(prefix = "app.mail", name = ["enabled"], havingValue = "true")
-	fun gmailNotifier(mailSender: JavaMailSender): GmailNotifier =
-		GmailNotifier(mailSender)
 
 	// === Store ===
 	@Bean
