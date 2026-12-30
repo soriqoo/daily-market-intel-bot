@@ -7,9 +7,8 @@ data class AppProperties(
     val timezone: String = "Asia/Seoul",
     val schedule: Schedule = Schedule(),
     val internalTest: InternalTest = InternalTest(),
-    val openai: OpenAi = OpenAi(),
+    val ai: Ai = Ai(),
     val slack: Slack = Slack(),
-    val mail: Mail = Mail(),
 ) {
     data class Schedule(
         val cron: String = "0 0 8 * * *"
@@ -17,17 +16,19 @@ data class AppProperties(
     data class InternalTest(
         val enabled: Boolean = false
     )
-    data class OpenAi(
+    data class Ai(
         val enabled: Boolean = false,
-        val apiKey: String = "",
-        val model: String = "gpt-4.1-mini"
-    )
+        val provider: String = "gemini",
+        val gemini: Provider = Provider(),
+        val openai: Provider = Provider()
+    ) {
+        data class Provider(
+            val apiKey: String = "",
+            val model: String = ""
+        )
+    }
     data class Slack(
         val enabled: Boolean = false,
         val webhookUrl: String = ""
-    )
-    data class Mail(
-        val enabled: Boolean = false,
-        val to: String = ""
     )
 }

@@ -10,21 +10,21 @@ import org.springframework.web.reactive.function.client.WebClientRequestExceptio
 import java.net.ConnectException
 import java.net.URI
 
-class GeminiClientRetryPolicyTests {
+class LlmClientRetryPolicyTests {
 
     @Test
     fun serviceUnavailableIsRetryable() {
-        assertTrue(GeminiApiException(503, "service unavailable").isRetryableGeminiError())
+        assertTrue(LlmApiException("Gemini", 503, "service unavailable").isRetryableLlmError())
     }
 
     @Test
     fun resourceExhaustedStyleStatusIsRetryable() {
-        assertTrue(GeminiApiException(429, "quota exceeded").isRetryableGeminiError())
+        assertTrue(LlmApiException("Gemini", 429, "quota exceeded").isRetryableLlmError())
     }
 
     @Test
     fun badRequestIsNotRetryable() {
-        assertFalse(GeminiApiException(400, "bad request").isRetryableGeminiError())
+        assertFalse(LlmApiException("Gemini", 400, "bad request").isRetryableLlmError())
     }
 
     @Test
@@ -36,12 +36,12 @@ class GeminiClientRetryPolicyTests {
             HttpHeaders.EMPTY
         )
 
-        assertTrue(error.isRetryableGeminiError())
+        assertTrue(error.isRetryableLlmError())
     }
 
     @Test
     fun errorSnippetNormalizesNewlinesAndTruncates() {
-        val snippet = "line1\nline2\r\nline3".toGeminiErrorSnippet(maxLength = 12)
+        val snippet = "line1\nline2\r\nline3".toErrorSnippet(maxLength = 12)
         assertEquals("line1\\nline2", snippet)
     }
 }

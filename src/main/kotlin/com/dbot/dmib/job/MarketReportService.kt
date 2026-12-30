@@ -1,12 +1,11 @@
 ﻿package com.dbot.dmib.job
 
-import com.dbot.dmib.ai.GeminiClient
+import com.dbot.dmib.ai.LlmClient
 import com.dbot.dmib.datasource.FredClient
 import com.dbot.dmib.datasource.FxClient
 import com.dbot.dmib.domain.Metric
 import com.dbot.dmib.domain.MetricType
 import com.fasterxml.jackson.databind.JsonNode
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import reactor.core.publisher.Mono
 import java.math.BigDecimal
@@ -17,11 +16,9 @@ import java.time.LocalDate
 class MarketReportService(
     private val fx: FxClient,
     private val fred: FredClient,
-    private val gemini: GeminiClient,
-    @Value("\${app.ai.enabled:false}") private val aiEnabled: Boolean,
-    @Value("\${app.ai.geminiApiKey:}") private val geminiApiKey: String,
-    @Value("\${app.ai.geminiModel:gemini-1.5-flash}") private val geminiModel: String
+    private val llm: LlmClient?
 ) {
+
     data class MetricResult(
         val metric: Metric?,
         val error: String?
@@ -70,13 +67,13 @@ class MarketReportService(
                 val errors = results.mapNotNull { it.error }
                 val baseText = formatSlack(runDate, metrics, errors)
 
-                if (!aiEnabled || geminiApiKey.isBlank() || !shouldCallAi(metrics)) {
+                if (llm == null || !shouldCallAi(metrics)) {
                     return@flatMap Mono.just(ReportResult(runDate, metrics, errors, baseText))
                 }
 
-                val prompt = buildGeminiPrompt(runDate, metrics)
+                val prompt = buildAiPrompt(runDate, metrics)
 
-                gemini.generateJson(geminiApiKey, geminiModel, prompt)
+                llm.generateJson(prompt)
                     .map { aiJson ->
                         val aiSection = formatAiSection(aiJson)
                         ReportResult(runDate, metrics, errors, "$baseText\n\n$aiSection")
@@ -263,7 +260,7 @@ class MarketReportService(
         return bigMove || highFx || highY10
     }
 
-    private fun buildGeminiPrompt(runDate: LocalDate, metrics: List<Metric>): String {
+    private fun buildAiPrompt(runDate: LocalDate, metrics: List<Metric>): String {
         val lines = metrics.joinToString("\n") { m ->
             val pct = m.changePct?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()?.let { "$it%" } ?: "N/A"
             val change = m.change?.setScale(2, RoundingMode.HALF_UP)?.toPlainString() ?: "N/A"

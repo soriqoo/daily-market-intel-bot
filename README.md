@@ -52,7 +52,7 @@ This project is intentionally being used as a practical backend and operations l
 - Daily scheduled execution
 - Market data collection from multiple external sources
 - Rule-based interpretation for investor-facing summaries
-- Optional Gemini-based AI analysis for notable market conditions
+- Optional AI commentary with a pluggable LLM provider (Gemini or OpenAI)
 - Slack delivery with duplicate payload prevention
 - Execution history stored in PostgreSQL
 - Internal monitoring endpoint for external health aggregation
@@ -103,13 +103,13 @@ Target deployment style:
 
 ```text
 src/main/kotlin/com/dbot/dmib
-  ai/            Gemini integration
+  ai/            LLM client interface (Gemini, OpenAI)
   config/        application properties and WebClient config
   datasource/    external API clients
   domain/        market domain models
   job/           scheduled job and report generation
   monitoring/    monitoring API and alert scheduler
-  notify/        Slack and mail notification adapters
+  notify/        Slack notification adapter
   store/         JDBC persistence
 
 docs/
@@ -142,8 +142,10 @@ Important environment variables:
 - `DB_PASSWORD`
 - `SLACK_ENABLED`
 - `SLACK_WEBHOOK_URL`
-- `GEMINI_ENABLED`
-- `GEMINI_API_KEY`
+- `AI_ENABLED`
+- `AI_PROVIDER` (`gemini` | `openai`)
+- `GEMINI_API_KEY`, `GEMINI_MODEL`
+- `OPENAI_API_KEY`, `OPENAI_MODEL`
 - `INTERNAL_TEST_ENABLED`
 
 Notes:

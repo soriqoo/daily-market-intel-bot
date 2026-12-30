@@ -18,8 +18,4 @@ data class Metric(
     }
 }
 
-data class MarketSnapshot(
-    val runDate: LocalDate,
-    val metrics: List<Metric>
-)
 

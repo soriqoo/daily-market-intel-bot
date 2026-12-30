@@ -7,19 +7,17 @@
   monitoring:
     check-cron: "0 */10 8-11 * * *"
   ai:
-    enabled: "${GEMINI_ENABLED:false}"
-    geminiApiKey: "${GEMINI_API_KEY:}"
-    geminiModel: "${GEMINI_MODEL:gemini-2.5-flash}"
-  openai:
-    enabled: "${OPENAI_ENABLED:false}"
-    apiKey: "${OPENAI_API_KEY:}"
-    model: "${OPENAI_MODEL:gpt-4.1-mini}"
+    enabled: "${AI_ENABLED:false}"
+    provider: "${AI_PROVIDER:gemini}"   # gemini | openai
+    gemini:
+      api-key: "${GEMINI_API_KEY:}"
+      model: "${GEMINI_MODEL:gemini-2.5-flash}"
+    openai:
+      api-key: "${OPENAI_API_KEY:}"
+      model: "${OPENAI_MODEL:gpt-4.1-mini}"
   slack:
     enabled: "${SLACK_ENABLED:false}"
     webhookUrl: "${SLACK_WEBHOOK_URL:}"
-  mail:
-    enabled: "${MAIL_ENABLED:false}"
-    to: "${MAIL_TO:}"
 
 spring:
   datasource:

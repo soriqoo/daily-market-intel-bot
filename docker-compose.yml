@@ -30,18 +30,12 @@ services:
       - SLACK_ENABLED=${SLACK_ENABLED}
       - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}
 
-      - GEMINI_ENABLED=${GEMINI_ENABLED}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GEMINI_MODEL=${GEMINI_MODEL}
-
-      - OPENAI_ENABLED=${OPENAI_ENABLED}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
-      - OPENAI_MODEL=${OPENAI_MODEL}
-
-      - MAIL_ENABLED=${MAIL_ENABLED}
-      - MAIL_TO=${MAIL_TO}
-      - GMAIL_USERNAME=${GMAIL_USERNAME}
-      - GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD}
+      - AI_ENABLED=${AI_ENABLED:-false}
+      - AI_PROVIDER=${AI_PROVIDER:-gemini}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4.1-mini}
     networks:
       - dmib-internal
       - monitoring-shared
