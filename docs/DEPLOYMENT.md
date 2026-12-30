@@ -31,6 +31,16 @@ DMIB는 이미 실제 OCI 인스턴스에서 Docker로 운영 중이지만, 현�
 - `data/`: 영속 데이터
 - `logs/`: 로그 파일
 
+### 새 서버 사전 준비
+compose 가 직접 만들지 않는 외부 리소스 두 개를 먼저 만든다.
+
+```bash
+docker network create bot-monitoring     # 통합 모니터링용 공유 네트워크
+docker volume create repo_dmib_pg        # 운영 DB 볼륨(이름 고정, external)
+```
+
+DB 볼륨은 `external` 이라 `docker compose down -v` 로도 삭제되지 않는다. 지우려면 `docker volume rm repo_dmib_pg` 를 직접 실행해야 한다.
+
 ### 현재 배포 흐름
 1. 서버의 `repo/`에서 소스를 최신화한다.
 2. `runtime/`의 환경 변수와 스크립트를 사용한다.

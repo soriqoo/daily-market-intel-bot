@@ -41,8 +41,12 @@ services:
       - monitoring-shared
 
 volumes:
+  # 운영 DB 볼륨은 compose 프로젝트명이 바뀌기 전(repo)에 만들어진 것을 이름으로 고정해 재사용한다.
+  # external 로 두면 compose 가 소유권(프로젝트 라벨) 경고를 내지 않고, down -v 로도 지워지지 않는다.
+  # 새 환경에서는 먼저 만들어야 한다: docker volume create repo_dmib_pg
   dmib_pg:
     name: repo_dmib_pg
+    external: true
 
 networks:
   dmib-internal:
