@@ -57,7 +57,8 @@ class MarketReportServiceAiGateTests {
         val text = slackWith(reply("S&P 500이 0.82% 올랐습니다."))
 
         assertTrue(text.contains(":robot_face: *AI Analysis*"))
-        assertTrue(text.contains("• S&P 500이 0.82% 올랐습니다."))
+        // Slack 이스케이프로 & 는 &amp; 로 나간다(Slack 화면에서는 & 로 보임)
+        assertTrue(text.contains("• S&amp;P 500이 0.82% 올랐습니다."))
     }
 
     @Test
@@ -95,7 +96,7 @@ class MarketReportServiceAiGateTests {
 
         val report = reportWith(reply("S&P 500이 0.82% 올랐습니다."))
 
-        assertTrue(report.aiSection!!.contains("S&P 500이 0.82% 올랐습니다."))
+        assertTrue(report.aiSection!!.contains("S&amp;P 500이 0.82% 올랐습니다."))
         assertTrue(report.slackText.contains("VIX fetch failed"))
     }
 

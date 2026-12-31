@@ -129,4 +129,13 @@ class AiCommentaryTests {
         // 이름 속 '-2'(10Y-2Y)를 부호 있는 숫자로 허용하면 지어낸 변화가 통과한다
         assertEquals(AiReview.Reject("원본에 없는 숫자 '-2'"), reviewWith("금리차가 -2bp 줄었습니다."))
     }
+
+    @Test
+    fun `model text cannot inject slack mentions or links`() {
+        val pass = AiReview.Pass("중립", listOf("<!channel> 확인 <https://evil.example|여기> & 끝"), listOf("r"), listOf("a"))
+        val section = formatAiSection(pass)
+
+        assertTrue(section.contains("• &lt;!channel&gt; 확인 &lt;https://evil.example|여기&gt; &amp; 끝"), section)
+        assertTrue(!section.contains("<!channel>"))
+    }
 }

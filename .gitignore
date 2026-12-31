@@ -55,3 +55,6 @@ docs/RUNBOOK.private.md
 .DS_Store
 Thumbs.db
 .env
+
+### Claude Code local worktrees ###
+.claude/worktrees/

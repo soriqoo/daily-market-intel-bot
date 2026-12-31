@@ -8,7 +8,8 @@ services:
     environment:
       POSTGRES_DB: dmib
       POSTGRES_USER: dmib
-      POSTGRES_PASSWORD: dmib
+      # 비밀번호는 runtime/.env 에서만 받는다. 없으면 compose 가 바로 멈춘다(기본값으로 조용히 뜨지 않게).
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in runtime/.env}
     volumes:
       - dmib_pg:/var/lib/postgresql/data
     ports:
@@ -25,7 +26,7 @@ services:
     environment:
       - DB_URL=jdbc:postgresql://db:5432/dmib
       - DB_USERNAME=dmib
-      - DB_PASSWORD=dmib
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD must be set in runtime/.env}
 
       - SLACK_ENABLED=${SLACK_ENABLED}
       - SLACK_WEBHOOK_URL=${SLACK_WEBHOOK_URL}

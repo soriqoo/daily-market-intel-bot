@@ -123,8 +123,15 @@ internal fun allowedNumbers(runDate: LocalDate, metrics: List<Metric>): AllowedN
     return AllowedNumbers(values.map { it.stripTrailingZeros() }.toSet())
 }
 
+/**
+ * Slack mrkdwn 은 `<...>` 를 링크·멘션(<!channel>, <@U..>, <http://..|텍스트>)으로 해석한다.
+ * 모델이 쓴 문장은 신뢰할 수 없는 입력이므로 Slack 이 요구하는 세 글자만 이스케이프해 글자 그대로 보이게 한다.
+ */
+internal fun slackEscape(text: String): String =
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
 internal fun formatAiSection(review: AiReview.Pass): String {
-    fun bullets(items: List<String>) = items.map { "• $it" }
+    fun bullets(items: List<String>) = items.map { "• ${slackEscape(it)}" }
 
     return buildList {
         add(":robot_face: *AI Analysis*")
@@ -144,4 +151,4 @@ internal fun formatAiSection(review: AiReview.Pass): String {
 }
 
 internal fun formatAiSkipped(reason: String): String =
-    ":robot_face: *AI Analysis*\n• AI 해설 생략: $reason"
+    ":robot_face: *AI Analysis*\n• AI 해설 생략: ${slackEscape(reason)}"

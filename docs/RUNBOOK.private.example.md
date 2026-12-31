@@ -1,6 +1,6 @@
 # RUNBOOK.private.md 예시
 
-> 이 파일은 실제 운영 비밀이나 개인 메모를 저장하는 예시 형식이다. 저장소에는 템플릿만 두고, 실제 값이 담긴 개인 파일은 커밋하지 않는다.
+> 이 파일을 `docs/RUNBOOK.private.md` 로 복사해 실제 값을 적는다. 복사본은 .gitignore 대상이라 커밋되지 않는다. 이 예시 파일에는 실제 값을 적지 않는다.
 
 ## 내 OCI 정보
 - Host: <YOUR_PUBLIC_IP_OR_HOSTNAME>

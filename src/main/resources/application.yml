@@ -24,7 +24,7 @@ spring:
   datasource:
     url: "${DB_URL:jdbc:postgresql://localhost:5432/dmib}"
     username: "${DB_USERNAME:dmib}"
-    password: "${DB_PASSWORD:dmib}"
+    password: "${DB_PASSWORD:}"   # 기본값 없음. 운영은 runtime/.env, 로컬은 .env 로 넣는다
     driver-class-name: "org.postgresql.Driver"
 
   sql:
