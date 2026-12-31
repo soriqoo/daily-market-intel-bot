@@ -1,0 +1,9 @@
+.git
+.gradle
+build
+.idea
+.env
+runtime/
+docs/
+*.log
+docker-compose*.yml

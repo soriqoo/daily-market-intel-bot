@@ -1,9 +1,9 @@
 // build.gradle.kts
 plugins {
-	kotlin("jvm") version "2.0.0"
-	kotlin("plugin.spring") version "2.0.0"
-	id("org.springframework.boot") version "3.3.0"
-	id("io.spring.dependency-management") version "1.1.6"
+	kotlin("jvm") version "2.2.21"
+	kotlin("plugin.spring") version "2.2.21"
+	id("org.springframework.boot") version "3.5.16"
+	id("io.spring.dependency-management") version "1.1.7"
 }
 
 group = "com.dbot"
