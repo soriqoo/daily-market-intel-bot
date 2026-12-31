@@ -191,6 +191,7 @@ If you are new to the repository, start here:
 - [`docs/STUDY.md`](D:/Toy_Project/daily-market-intel-bot/docs/STUDY.md)
 - [`docs/RUNBOOK.md`](D:/Toy_Project/daily-market-intel-bot/docs/RUNBOOK.md)
 - [`docs/DEPLOYMENT.md`](D:/Toy_Project/daily-market-intel-bot/docs/DEPLOYMENT.md)
+- [`docs/SECURITY.md`](docs/SECURITY.md)
 - [`docs/AGENT_CONTRACT.md`](D:/Toy_Project/daily-market-intel-bot/docs/AGENT_CONTRACT.md)
 - [`docs/CODEX_COLLABORATION.md`](D:/Toy_Project/daily-market-intel-bot/docs/CODEX_COLLABORATION.md)
 

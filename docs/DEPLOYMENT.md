@@ -133,3 +133,7 @@ image pull 기반으로 전환되면 다음이 더 쉬워진다.
 - `.env`와 운영 스크립트는 Git 비추적
 - 배포는 점차 image pull 기반으로 통일
 - health와 monitoring endpoint를 공통 제공
+
+## 보안 점검
+
+주기 점검(Dependabot, CodeQL, gitleaks)과 서버 점검 스크립트는 [`SECURITY.md`](SECURITY.md)를 참고하세요.
