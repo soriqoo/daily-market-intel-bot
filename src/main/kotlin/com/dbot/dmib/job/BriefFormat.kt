@@ -15,17 +15,21 @@ import java.time.format.DateTimeFormatter
  * - 지수: 하루 등락 ±1% 이상
  * - 10년물: 하루 변화 ±10bp 이상, 또는 1%p 구간을 넘나든 날(예: 4%대 → 5%대)
  * - 환율: 직전 값이 없어 수준 기준을 유지한다.
+ * - VIX: 하루 ±15% 이상, 또는 20·30 선을 넘나든 날(20 이상은 불안, 30 이상은 공포 구간으로 흔히 본다)
+ * - 10Y-2Y 금리차: 부호가 바뀐 날(역전 시작·해소). 역전은 경기 둔화 신호로 흔히 본다.
  */
 
 private val INDEX_MOVE = BigDecimal("1.00")
 private val YIELD_MOVE_BP = BigDecimal("10")
 private val FX_HIGH = BigDecimal("1400")
 private val FX_LOW = BigDecimal("1300")
+private val VIX_MOVE_PCT = BigDecimal("15")
+private val VIX_LEVELS = listOf(BigDecimal("20"), BigDecimal("30"))
 private val MMDD = DateTimeFormatter.ofPattern("MM/dd")
 
 internal fun LocalDate.mmdd(): String = format(MMDD)
 
-/** 10년물 하루 변화(bp). 금리 단위가 %라서 1%p = 100bp. */
+/** 금리 계열 하루 변화(bp). 단위가 %(%p)라서 1%p = 100bp. */
 internal fun Metric.changeBp(): BigDecimal? = change?.multiply(BigDecimal(100))?.setScale(0, RoundingMode.HALF_UP)
 
 /*
@@ -39,7 +43,7 @@ internal fun Metric.deltaText(): String? = change?.setScale(2, RoundingMode.HALF
 
 internal fun Metric.pctText(): String? = changePct?.setScale(2, RoundingMode.HALF_UP)?.toPlainString()
 
-internal fun Metric.bpText(): String? = if (key == MetricKey.US10Y) changeBp()?.let(::signed) else null
+internal fun Metric.bpText(): String? = if (key.rate) changeBp()?.let(::signed) else null
 
 private fun signed(v: BigDecimal): String = if (v.signum() > 0) "+${v.toPlainString()}" else v.toPlainString()
 
@@ -59,6 +63,8 @@ internal fun formatSlack(runDate: LocalDate, metrics: List<Metric>, errors: List
     val nq = metrics.of(MetricKey.NASDAQ)
     val fx = metrics.of(MetricKey.USDKRW)
     val y10 = metrics.of(MetricKey.US10Y)
+    val vix = metrics.of(MetricKey.VIX)
+    val spread = metrics.of(MetricKey.US10Y2Y)
 
     fun pct(m: Metric): String = m.pctText()?.let { "$it%" } ?: "-"
 
@@ -78,20 +84,24 @@ internal fun formatSlack(runDate: LocalDate, metrics: List<Metric>, errors: List
     fun line(key: MetricKey, m: Metric?, body: (Metric) -> String): String =
         m?.let { "• ${key.label}: ${body(it)}" } ?: "• ${key.label}: N/A"
 
-    fun indexBody(m: Metric) = "${m.valueText()} pt (Δ ${m.deltaText() ?: "-"} / ${pct(m)}) · ${m.asOf.mmdd()}"
+    fun changeBody(m: Metric, unit: String) = "${m.valueText()}$unit (Δ ${m.deltaText() ?: "-"} / ${pct(m)}) · ${m.asOf.mmdd()}"
+    fun indexBody(m: Metric) = changeBody(m, " pt")
+    fun rateBody(m: Metric, unit: String) = "${m.valueText()} $unit${m.bpText()?.let { " (Δ ${it}bp)" }.orEmpty()} · ${m.asOf.mmdd()}"
 
     val metricLines = listOf(
         line(MetricKey.SP500, sp, ::indexBody),
         line(MetricKey.NASDAQ, nq, ::indexBody),
         line(MetricKey.USDKRW, fx) { "${it.valueText()} 원/달러 · ${it.asOf.mmdd()} 갱신" },
-        line(MetricKey.US10Y, y10) { m -> "${m.valueText()} %${m.bpText()?.let { " (Δ ${it}bp)" }.orEmpty()} · ${m.asOf.mmdd()}" }
+        line(MetricKey.US10Y, y10) { rateBody(it, "%") },
+        line(MetricKey.US10Y2Y, spread) { rateBody(it, "%p") },
+        line(MetricKey.VIX, vix) { changeBody(it, "") }
     )
 
-    val interpretationLines = buildInterpretations(sp, nq, fx, y10)
+    val interpretationLines = buildInterpretations(sp, nq, fx, y10, vix, spread)
         .ifEmpty { listOf("특이 신호 없음") }
         .map { "• $it" }
 
-    val actionLines = buildActions(sp, nq, fx, y10)
+    val actionLines = buildActions(sp, nq, fx, y10, vix)
         .ifEmpty { listOf("추가 점검 항목 없음") }
         .map { "• $it" }
 
@@ -117,7 +127,24 @@ internal fun formatSlack(runDate: LocalDate, metrics: List<Metric>, errors: List
     }.joinToString("\n")
 }
 
-internal fun buildInterpretations(sp: Metric?, nq: Metric?, fx: Metric?, y10: Metric?): List<String> {
+/** prev → value 사이에서 넘은 기준선과 방향(true = 위로). 여러 개를 넘었으면 가장 바깥 선. */
+private fun crossedLevel(m: Metric, levels: List<BigDecimal>): Pair<BigDecimal, Boolean>? {
+    val prev = m.prevValue ?: return null
+    val up = levels.filter { prev < it && m.value >= it }.maxOrNull()
+    val down = levels.filter { prev >= it && m.value < it }.minOrNull()
+    return up?.let { it to true } ?: down?.let { it to false }
+}
+
+private fun Metric.vixSpike(): Boolean = changePct?.let { it.abs() >= VIX_MOVE_PCT } == true
+
+internal fun buildInterpretations(
+    sp: Metric?,
+    nq: Metric?,
+    fx: Metric?,
+    y10: Metric?,
+    vix: Metric? = null,
+    spread: Metric? = null
+): List<String> {
     val out = mutableListOf<String>()
 
     sp?.changePct?.let { p ->
@@ -147,6 +174,27 @@ internal fun buildInterpretations(sp: Metric?, nq: Metric?, fx: Metric?, y10: Me
         }
     }
 
+    vix?.let { m ->
+        if (m.vixSpike()) {
+            val pct = m.changePct!!
+            val dir = if (pct.signum() > 0) "뛰어 시장 불안이 커졌습니다" else "떨어져 시장 불안이 누그러졌습니다"
+            out.add("변동성 지수(VIX)가 하루 새 ${pct.abs().setScale(2, RoundingMode.HALF_UP).toPlainString()}% $dir.")
+        }
+        crossedLevel(m, VIX_LEVELS)?.let { (level, up) ->
+            val zone = if (level >= BigDecimal("30")) "공포" else "불안"
+            out.add(
+                if (up) "VIX 가 ${level.toPlainString()}을 넘어 $zone 구간에 들어섰습니다."
+                else "VIX 가 ${level.toPlainString()} 아래로 내려와 $zone 구간을 벗어났습니다."
+            )
+        }
+    }
+
+    spread?.let { m ->
+        val prev = m.prevValue ?: return@let
+        if (prev.signum() >= 0 && m.value.signum() < 0) out.add("장단기 금리차(10Y-2Y)가 마이너스로 돌아섰습니다(역전). 경기 둔화 신호로 흔히 해석합니다.")
+        if (prev.signum() < 0 && m.value.signum() >= 0) out.add("장단기 금리차(10Y-2Y) 역전이 풀렸습니다.")
+    }
+
     // ponytail: 환율은 직전 값이 없어 수준 기준이라 해당 구간에선 매일 반복된다. 전일 값을 저장하면 변화 기준으로 바꾼다.
     fx?.value?.let { v ->
         if (v >= FX_HIGH) out.add("원달러 환율이 1400원 이상이면 환차손과 변동성 관리가 더 중요해집니다.")
@@ -156,7 +204,7 @@ internal fun buildInterpretations(sp: Metric?, nq: Metric?, fx: Metric?, y10: Me
     return out.distinct().take(4)
 }
 
-internal fun buildActions(sp: Metric?, nq: Metric?, fx: Metric?, y10: Metric?): List<String> {
+internal fun buildActions(sp: Metric?, nq: Metric?, fx: Metric?, y10: Metric?, vix: Metric? = null): List<String> {
     val out = mutableListOf<String>()
 
     val bigMove = listOfNotNull(sp?.changePct?.abs(), nq?.changePct?.abs()).any { it >= INDEX_MOVE }
@@ -166,6 +214,10 @@ internal fun buildActions(sp: Metric?, nq: Metric?, fx: Metric?, y10: Metric?): 
 
     if (y10?.changeBp()?.abs()?.let { it >= YIELD_MOVE_BP } == true) {
         out.add("금리 민감 자산(성장주·장기채·리츠) 비중을 점검합니다.")
+    }
+
+    if (vix != null && (vix.vixSpike() && vix.changePct!!.signum() > 0 || crossedLevel(vix, VIX_LEVELS)?.second == true)) {
+        out.add("변동성이 커진 구간이라 신규 매수는 한 번에 하지 말고 나눠서 할지 점검합니다.")
     }
 
     fx?.value?.let { v ->
