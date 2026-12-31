@@ -94,6 +94,13 @@ class AiCommentaryTests {
     }
 
     @Test
+    fun `prompt example carries no concrete number the model could copy`() {
+        val rules = buildAiPrompt(runDate, metrics).substringAfter("규칙:")
+        val stray = Regex("""\d""").findAll(rules).map { it.value }.toList()
+        assertTrue(stray.isEmpty(), "rules contain digits: $stray")
+    }
+
+    @Test
     fun `signed number must keep the source sign`() {
         assertEquals(AiReview.Reject("원본에 없는 숫자 '-1'"), review(output(listOf("금리가 -1bp 내렸습니다."))))
         assertEquals(AiReview.Reject("원본에 없는 숫자 '−60.37'"), review(output(listOf("S&P 500이 −60.37pt 빠졌습니다."))))
