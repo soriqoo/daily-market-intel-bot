@@ -38,11 +38,13 @@ class MarketReportService(
         val sp500 = fredMetric("SP500", MetricKey.SP500, "S&P500")
         val nasdaq = fredMetric("NASDAQCOM", MetricKey.NASDAQ, "Nasdaq")
         val y10 = fredMetric("DGS10", MetricKey.US10Y, "US10Y")
+        val spread = fredMetric("T10Y2Y", MetricKey.US10Y2Y, "US10Y-2Y")
+        val vix = fredMetric("VIXCLS", MetricKey.VIX, "VIX")
         val usdkrw = collect("USDKRW", fx.fetchUsdKrw().map { Metric(MetricKey.USDKRW, it.date, it.value, null) })
 
-        return Mono.zip(sp500, nasdaq, usdkrw, y10)
+        return Mono.zip(sp500, nasdaq, usdkrw, y10, spread, vix)
             .flatMap { tuple ->
-                val results = listOf(tuple.t1, tuple.t2, tuple.t3, tuple.t4)
+                val results = listOf(tuple.t1, tuple.t2, tuple.t3, tuple.t4, tuple.t5, tuple.t6)
                 val metrics = results.mapNotNull { it.metric }
                 val errors = results.mapNotNull { it.error }
                 val baseText = formatSlack(runDate, metrics, errors)

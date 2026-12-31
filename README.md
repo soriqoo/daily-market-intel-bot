@@ -13,6 +13,8 @@ Current data sources:
   - S&P 500
   - Nasdaq Composite
   - U.S. 10Y Treasury yield
+  - U.S. 10Y-2Y Treasury spread
+  - VIX (CBOE Volatility Index)
 - FX source
   - USD/KRW
 

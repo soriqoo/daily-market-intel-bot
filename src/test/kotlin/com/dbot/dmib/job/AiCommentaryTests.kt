@@ -116,4 +116,15 @@ class AiCommentaryTests {
     fun `iso date hyphens are not read as minus signs`() {
         assertTrue(review(output(listOf("2026-12-26 종가 기준입니다."))) is AiReview.Pass)
     }
+
+    @Test
+    fun `negative spread keeps its sign and the label numbers are allowed`() {
+        val withSpread = metrics + Metric(MetricKey.US10Y2Y, dec26, BigDecimal("-0.12"), BigDecimal("-0.15"))
+        val prompt = buildAiPrompt(runDate, withSpread)
+        assertTrue(prompt.contains("- 10Y-2Y 금리차 (관측일 2026-12-26): 값 -0.12, 변화 +3bp"), prompt)
+
+        fun reviewWith(text: String) = reviewAiOutput(output(listOf(text)), runDate, withSpread)
+        assertTrue(reviewWith("10년물과 2년물 금리차가 -0.12%p로 역전이 3bp 줄었습니다.") is AiReview.Pass)
+        assertEquals(AiReview.Reject("원본에 없는 숫자 '+0.12'"), reviewWith("금리차가 +0.12%p 입니다."))
+    }
 }

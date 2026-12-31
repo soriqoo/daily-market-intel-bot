@@ -1,7 +1,6 @@
 package com.dbot.dmib.job
 
 import com.dbot.dmib.domain.Metric
-import com.dbot.dmib.domain.MetricKey
 import com.fasterxml.jackson.databind.JsonNode
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -43,7 +42,7 @@ internal sealed interface AiReview {
  * 10년물은 등락률(%)·전일 대비(%p)를 빼고 bp 만 준다. "금리 0.20% 상승"은 20bp 로 오해되기 쉽다.
  */
 internal fun Metric.sourceFigures(): List<String> =
-    if (key == MetricKey.US10Y) {
+    if (key.rate) {
         listOfNotNull("값 ${valueText()}", bpText()?.let { "변화 ${it}bp" })
     } else {
         listOfNotNull("값 ${valueText()}", deltaText()?.let { "전일 대비 $it" }, pctText()?.let { "등락률 $it%" })
@@ -60,12 +59,13 @@ internal fun buildAiPrompt(runDate: LocalDate, metrics: List<Metric>): String {
             "반드시 아래 JSON 형식만 출력하라. 설명 문장은 추가하지 마라.",
             """{"signal": "긍정|중립|부정 중 하나", "summary": ["핵심 요약"], "risks": ["리스크 요인"], "actionItems": ["행동 제안"]}""",
             "summary, risks, actionItems 는 각각 1개 이상 3개 이하로 쓴다.",
-            "- summary: 지표 사이의 관계를 해석한다(예: 지수 간 강약 차이, 금리와 주가가 같은 방향인지 반대 방향인지). 지표별 등락을 하나씩 나열하지 않는다.",
+            "- summary: 지표 사이의 관계를 해석한다(예: 지수 간 강약 차이, 금리와 주가가 같은 방향인지 반대 방향인지, 주가 움직임과 VIX 가 맞물리는지). 지표별 등락을 하나씩 나열하지 않는다.",
             "- risks: 오늘 데이터의 움직임에서 직접 이어지는 위험만 쓴다.",
             "- actionItems: 오늘 데이터 기준으로 무엇을 확인하면 좋은지 구체적으로 쓴다. '변동성에 대비', '차분하게 지켜본다' 같은 어느 날에나 맞는 일반론은 쓰지 않는다.",
             "",
             "브리핑 날짜: $runDate",
-            "시장 데이터 (관측일은 브리핑 날짜보다 과거일 수 있다):"
+            "시장 데이터 (관측일은 브리핑 날짜보다 과거일 수 있다):",
+            "(VIX 는 미국 증시 변동성 지수로 높을수록 시장 불안이 크다. 10Y-2Y 금리차는 10년물 금리에서 2년물 금리를 뺀 값(%p)이고, 마이너스면 장단기 금리 역전이다.)"
         ) + data + listOf(
             "",
             "규칙:",

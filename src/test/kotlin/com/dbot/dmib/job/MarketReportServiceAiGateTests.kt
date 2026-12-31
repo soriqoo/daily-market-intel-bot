@@ -29,6 +29,8 @@ class MarketReportServiceAiGateTests {
         `when`(it.fetchLatestAndPrev("SP500")).thenReturn(Mono.just(obs("7378.44") to obs("7318.07")))
         `when`(it.fetchLatestAndPrev("NASDAQCOM")).thenReturn(Mono.just(obs("25187.15") to obs("25028.96")))
         `when`(it.fetchLatestAndPrev("DGS10")).thenReturn(Mono.just(obs("5.02") to obs("5.01")))
+        `when`(it.fetchLatestAndPrev("T10Y2Y")).thenReturn(Mono.just(obs("0.65") to obs("0.61")))
+        `when`(it.fetchLatestAndPrev("VIXCLS")).thenReturn(Mono.just(obs("16.50") to obs("15.70")))
     }
     private val fx = mock(FxClient::class.java).also {
         `when`(it.fetchUsdKrw()).thenReturn(Mono.just(obs("1335", LocalDate.of(2026, 12, 29))))
