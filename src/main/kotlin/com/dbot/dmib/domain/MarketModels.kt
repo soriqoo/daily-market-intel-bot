@@ -30,7 +30,8 @@ data class Metric(
     val prevValue: BigDecimal? = null
 ) {
     val change: BigDecimal? = prevValue?.let { value.subtract(it) }
-    val changePct: BigDecimal? = prevValue?.takeIf { it != BigDecimal.ZERO }?.let {
+    // 전일 값이 0 이면 등락률이 없다. BigDecimal("0.00") != ZERO(scale 까지 비교)라 signum 으로 본다.
+    val changePct: BigDecimal? = prevValue?.takeIf { it.signum() != 0 }?.let {
         value.subtract(it).divide(it, 6, java.math.RoundingMode.HALF_UP).multiply(BigDecimal("100"))
     }
 }

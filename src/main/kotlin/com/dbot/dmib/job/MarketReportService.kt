@@ -5,10 +5,13 @@ import com.dbot.dmib.datasource.FredClient
 import com.dbot.dmib.datasource.FxClient
 import com.dbot.dmib.domain.Metric
 import com.dbot.dmib.domain.MetricKey
+import com.dbot.dmib.domain.of
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import reactor.core.publisher.Mono
 import java.time.LocalDate
+
+private val CORE_METRICS = listOf(MetricKey.SP500, MetricKey.NASDAQ, MetricKey.USDKRW, MetricKey.US10Y)
 
 @Service
 class MarketReportService(
@@ -49,8 +52,9 @@ class MarketReportService(
                 val errors = results.mapNotNull { it.error }
                 val baseText = formatSlack(runDate, metrics, errors)
 
-                // 지표가 하나라도 빠진 날은 AI 를 부르지 않는다. 불완전한 데이터로 낸 해석은 숫자 없이도 틀릴 수 있다.
-                if (llm == null || errors.isNotEmpty() || metrics.isEmpty()) {
+                // 핵심 지표가 하나라도 빠진 날은 AI 를 부르지 않는다. 불완전한 데이터로 낸 해석은 숫자 없이도 틀릴 수 있다.
+                // 보조 지표(VIX, 금리차)만 빠진 날은 남은 데이터로 부른다(프롬프트에 없는 지표는 언급 금지 규칙이 막는다).
+                if (llm == null || CORE_METRICS.any { metrics.of(it) == null }) {
                     return@flatMap Mono.just(ReportResult(runDate, metrics, errors, baseText))
                 }
 

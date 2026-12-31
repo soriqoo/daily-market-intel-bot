@@ -126,5 +126,7 @@ class AiCommentaryTests {
         fun reviewWith(text: String) = reviewAiOutput(output(listOf(text)), runDate, withSpread)
         assertTrue(reviewWith("10년물과 2년물 금리차가 -0.12%p로 역전이 3bp 줄었습니다.") is AiReview.Pass)
         assertEquals(AiReview.Reject("원본에 없는 숫자 '+0.12'"), reviewWith("금리차가 +0.12%p 입니다."))
+        // 이름 속 '-2'(10Y-2Y)를 부호 있는 숫자로 허용하면 지어낸 변화가 통과한다
+        assertEquals(AiReview.Reject("원본에 없는 숫자 '-2'"), reviewWith("금리차가 -2bp 줄었습니다."))
     }
 }

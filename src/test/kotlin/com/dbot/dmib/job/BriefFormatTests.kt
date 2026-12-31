@@ -119,6 +119,10 @@ class BriefFormatTests {
             listOf("장단기 금리차(10Y-2Y) 역전이 풀렸습니다."),
             buildInterpretations(null, null, null, null, spread = spread(prev = "-0.01", value = "0.00"))
         )
+        // 전일 0.00 → 0.03: 0 으로 나누기 없이 계산된다
+        val fromZero = spread(prev = "0.00", value = "0.03")
+        assertEquals(null, fromZero.changePct)
+        assertEquals("+3", fromZero.bpText())
         assertEquals(emptyList<String>(), buildInterpretations(null, null, null, null, spread = spread(prev = "-0.20", value = "-0.25")))
     }
 }

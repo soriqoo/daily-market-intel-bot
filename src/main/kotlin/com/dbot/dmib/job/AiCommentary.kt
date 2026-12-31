@@ -114,10 +114,11 @@ internal class AllowedNumbers(private val signed: Set<BigDecimal>) {
 }
 
 internal fun allowedNumbers(runDate: LocalDate, metrics: List<Metric>): AllowedNumbers {
-    val texts = metrics.flatMap { m -> m.sourceFigures() + m.key.label }
+    fun parse(text: String) = numbers(text).map { it.replace(",", "").toBigDecimal() }
     val dateParts = (metrics.map { it.asOf } + runDate).flatMap { listOf(it.year, it.monthValue, it.dayOfMonth) }
 
-    val values = texts.flatMap(::numbers).map { it.replace(",", "").toBigDecimal() } +
+    // 지표 이름 속 숫자는 크기만 허용한다. "10Y-2Y" 의 '-2' 를 부호 있는 숫자로 허용하면 지어낸 "-2bp" 가 통과한다.
+    val values = metrics.flatMap { it.sourceFigures().flatMap(::parse) + parse(it.key.label).map(BigDecimal::abs) } +
         dateParts.map { it.toBigDecimal() }
     return AllowedNumbers(values.map { it.stripTrailingZeros() }.toSet())
 }

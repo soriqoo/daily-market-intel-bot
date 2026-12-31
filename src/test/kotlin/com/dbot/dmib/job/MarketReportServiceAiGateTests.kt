@@ -90,6 +90,16 @@ class MarketReportServiceAiGateTests {
     }
 
     @Test
+    fun `ai still runs when only an auxiliary metric failed`() {
+        `when`(fred.fetchLatestAndPrev("VIXCLS")).thenReturn(Mono.error(IllegalStateException("boom")))
+
+        val report = reportWith(reply("S&P 500이 0.82% 올랐습니다."))
+
+        assertTrue(report.aiSection!!.contains("S&P 500이 0.82% 올랐습니다."))
+        assertTrue(report.slackText.contains("VIX fetch failed"))
+    }
+
+    @Test
     fun `call failure keeps the rule-based brief`() {
         val text = slackWith(Mono.error(IllegalStateException("Retries exhausted: 3/3")))
 
