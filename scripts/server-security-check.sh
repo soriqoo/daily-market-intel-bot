@@ -174,11 +174,13 @@ send_slack() {
   [ -r "${ENV_FILE}" ] || { echo "INFO Slack 건너뜀: .env 를 읽을 수 없음"; return; }
   local url text
   # 한 키만 뽑는다. .env 전체를 source 하지 않는다.
+  # URL 은 curl 인자로 넘기지 않는다(ps 로 다른 사용자에게 보임). -K 로 설정 파일처럼 넘긴다.
   url="$(grep -m1 '^SLACK_WEBHOOK_URL=' "${ENV_FILE}" | cut -d= -f2- | tr -d '"'"'"'\r' || true)"
   [ -n "${url}" ] || { echo "INFO Slack 건너뜀: SLACK_WEBHOOK_URL 없음"; return; }
   text="$(printf '보안 점검 WARN %s건 (%s)\n%s' "${WARN_COUNT}" "$(hostname -s)" "$(grep '^WARN' "${REPORT}")")"
   printf '{"text":"%s"}' "$(printf '%s' "${text}" | json_escape)" \
-    | curl -fsS --max-time 15 -H 'Content-Type: application/json' --data-binary @- "${url}" >/dev/null \
+    | curl -fsS --max-time 15 -H 'Content-Type: application/json' --data-binary @- \
+        -K <(printf 'url = "%s"\n' "${url}") >/dev/null \
     && echo "INFO Slack 전송 완료" || echo "INFO Slack 전송 실패"
 }
 
