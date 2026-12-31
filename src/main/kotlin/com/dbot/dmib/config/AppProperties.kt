@@ -24,7 +24,9 @@ data class AppProperties(
     ) {
         data class Provider(
             val apiKey: String = "",
-            val model: String = ""
+            val model: String = "",
+            /** 기본 모델이 과부하(429·5xx·연결 오류)로 재시도까지 실패하면 한 번 더 시도할 모델. 비우면 쓰지 않는다. */
+            val fallbackModel: String = ""
         )
     }
     data class Slack(

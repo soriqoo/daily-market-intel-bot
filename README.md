@@ -144,7 +144,7 @@ Important environment variables:
 - `SLACK_WEBHOOK_URL`
 - `AI_ENABLED`
 - `AI_PROVIDER` (`gemini` | `openai`)
-- `GEMINI_API_KEY`, `GEMINI_MODEL`
+- `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` (tried once when the main model is overloaded; empty disables)
 - `OPENAI_API_KEY`, `OPENAI_MODEL`
 - `INTERNAL_TEST_ENABLED`
 

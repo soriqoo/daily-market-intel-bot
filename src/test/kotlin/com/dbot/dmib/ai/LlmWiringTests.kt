@@ -27,6 +27,17 @@ class LlmWiringTests {
     }
 
     @Nested
+    @SpringBootTest(properties = ["app.ai.enabled=true", "app.ai.gemini.api-key=test-key"])
+    @ActiveProfiles("test")
+    inner class GeminiWithDefaultFallback {
+        @Autowired
+        lateinit var service: MarketReportService
+
+        @Test
+        fun `gemini is wrapped with the fallback model by default`() = assertTrue(service.llm() is FallbackLlmClient)
+    }
+
+    @Nested
     @SpringBootTest
     @ActiveProfiles("test")
     inner class Disabled {
