@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.client.WebClient
 import org.springframework.web.reactive.function.client.WebClientRequestException
+import reactor.core.Exceptions
 import reactor.core.publisher.Mono
 import reactor.util.retry.Retry
 import java.time.Duration
@@ -32,15 +33,44 @@ fun createLlmClient(webClient: WebClient, ai: AppProperties.Ai): LlmClient? {
     }
 
     fun AppProperties.Ai.Provider.usable() = apiKey.isNotBlank() && model.isNotBlank()
-    val client = when (ai.provider) {
-        "gemini" -> ai.gemini.takeIf { it.usable() }?.let { GeminiClient(webClient, it.apiKey, it.model) }
-        "openai" -> ai.openai.takeIf { it.usable() }?.let { OpenAiClient(webClient, it.apiKey, it.model) }
+    val provider = when (ai.provider) {
+        "gemini" -> ai.gemini
+        "openai" -> ai.openai
         else -> null
     }
-    if (client == null) {
+    if (provider == null || !provider.usable()) {
         log.warn("AI commentary disabled: provider '{}' is unknown or missing api key/model (gemini | openai)", ai.provider)
+        return null
     }
-    return client
+
+    fun build(model: String): LlmClient =
+        if (ai.provider == "gemini") GeminiClient(webClient, provider.apiKey, model) else OpenAiClient(webClient, provider.apiKey, model)
+
+    val primary = build(provider.model)
+    return if (provider.fallbackModel.isBlank() || provider.fallbackModel == provider.model) {
+        primary
+    } else {
+        FallbackLlmClient(primary, build(provider.fallbackModel), provider.fallbackModel)
+    }
+}
+
+/**
+ * 기본 모델이 과부하로 재시도까지 실패한 날만 대체 모델로 한 번 더 시도한다.
+ * 키·요청 오류(4xx)는 모델을 바꿔도 낫지 않으므로 대체하지 않는다.
+ */
+class FallbackLlmClient(
+    private val primary: LlmClient,
+    private val fallback: LlmClient,
+    private val fallbackModel: String
+) : LlmClient {
+    override fun generateJson(prompt: String): Mono<JsonNode> =
+        primary.generateJson(prompt).onErrorResume({ it.isOverload() }) {
+            log.warn("Primary model overloaded, trying fallback model={}", fallbackModel)
+            fallback.generateJson(prompt)
+        }
+
+    private fun Throwable.isOverload(): Boolean =
+        (if (Exceptions.isRetryExhausted(this)) cause else this)?.isRetryableLlmError() == true
 }
 
 class LlmApiException(
