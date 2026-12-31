@@ -55,8 +55,8 @@ fun createLlmClient(webClient: WebClient, ai: AppProperties.Ai): LlmClient? {
 }
 
 /**
- * 기본 모델이 과부하로 재시도까지 실패한 날만 대체 모델로 한 번 더 시도한다.
- * 키·요청 오류(4xx)는 모델을 바꿔도 낫지 않으므로 대체하지 않는다.
+ * 기본 모델이 과부하(429·5xx 응답)로 재시도까지 실패한 날만 대체 모델로 한 번 더 시도한다.
+ * 키·요청 오류(4xx)와 연결 오류(DNS·타임아웃)는 같은 호스트의 다른 모델로 바꿔도 낫지 않으므로 대체하지 않는다.
  */
 class FallbackLlmClient(
     private val primary: LlmClient,
@@ -64,13 +64,19 @@ class FallbackLlmClient(
     private val fallbackModel: String
 ) : LlmClient {
     override fun generateJson(prompt: String): Mono<JsonNode> =
-        primary.generateJson(prompt).onErrorResume({ it.isOverload() }) {
-            log.warn("Primary model overloaded, trying fallback model={}", fallbackModel)
-            fallback.generateJson(prompt)
+        primary.generateJson(prompt).onErrorResume({ it.overloadStatus() != null }) { primaryError ->
+            val status = primaryError.overloadStatus()
+            log.warn("Primary model overloaded (status={}), trying fallback model={}", status, fallbackModel)
+            // 대체도 실패하면 Slack 에는 두 실패를 함께 보여 준다. 대체 쪽 404 만 보이면 설정 오류로 오해하기 쉽다.
+            fallback.generateJson(prompt).onErrorMap { e ->
+                IllegalStateException("기본 모델 과부하(status=$status) 후 대체 모델 $fallbackModel 도 실패: ${e.rootLlmError().message}", e)
+            }
         }
 
-    private fun Throwable.isOverload(): Boolean =
-        (if (Exceptions.isRetryExhausted(this)) cause else this)?.isRetryableLlmError() == true
+    private fun Throwable.rootLlmError(): Throwable = if (Exceptions.isRetryExhausted(this)) cause ?: this else this
+
+    private fun Throwable.overloadStatus(): Int? =
+        (rootLlmError() as? LlmApiException)?.statusCode?.takeIf { it == 429 || it in 500..599 }
 }
 
 class LlmApiException(

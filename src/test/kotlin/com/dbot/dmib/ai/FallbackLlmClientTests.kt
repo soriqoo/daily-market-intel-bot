@@ -5,7 +5,12 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
+import org.springframework.web.reactive.function.client.WebClientRequestException
 import reactor.core.publisher.Mono
+import java.net.ConnectException
+import java.net.URI
 import reactor.util.retry.Retry
 import java.time.Duration
 
@@ -33,6 +38,24 @@ class FallbackLlmClientTests {
         val (result, fallback) = run { exhausted(503) }
         assertEquals(ok, result.getOrThrow())
         assertEquals(1, fallback.calls)
+    }
+
+    @Test
+    fun `fallback failure keeps both causes in the message`() {
+        val fallback = Counting { exhausted(404) }
+        val client = FallbackLlmClient(Counting { exhausted(503) }, fallback, "lite")
+
+        val e = assertThrows(IllegalStateException::class.java) { client.generateJson("p").block(Duration.ofSeconds(5)) }
+        assertEquals("기본 모델 과부하(status=503) 후 대체 모델 lite 도 실패: Gemini status=404", e.message)
+    }
+
+    @Test
+    fun `connection errors do not fall back`() {
+        val (_, fallback) = run {
+            Mono.error<JsonNode>(WebClientRequestException(ConnectException("refused"), HttpMethod.POST, URI("http://x"), HttpHeaders()))
+                .retryWhen(Retry.max(1))
+        }
+        assertEquals(0, fallback.calls)
     }
 
     @Test
